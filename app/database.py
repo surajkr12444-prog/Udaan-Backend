@@ -1,19 +1,25 @@
-from sqlalchemy import create_engine
-from sqlalchemy.orm import DeclarativeBase, sessionmaker
+from pymongo import ASCENDING, MongoClient
+from pymongo.database import Database
+
 from .config import settings
 
-connect_args = {"check_same_thread": False} if settings.database_url.startswith("sqlite") else {}
-engine = create_engine(settings.database_url, connect_args=connect_args, pool_pre_ping=True)
-SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+
+client = MongoClient(
+    settings.mongodb_uri,
+    serverSelectionTimeoutMS=8000,
+    connectTimeoutMS=8000,
+    socketTimeoutMS=8000,
+)
+
+db: Database = client[settings.mongodb_db]
+users = db["users"]
+profiles = db["profiles"]
 
 
-class Base(DeclarativeBase):
-    pass
+def ensure_indexes() -> None:
+    users.create_index([("email", ASCENDING)], unique=True, name="unique_user_email")
+    profiles.create_index([("user_id", ASCENDING)], unique=True, name="unique_profile_user")
 
 
-def get_db():
-    db = SessionLocal()
-    try:
-        yield db
-    finally:
-        db.close()
+def ping_database() -> None:
+    client.admin.command("ping")
